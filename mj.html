@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>麻雀成績管理</title>
+<style>
+body{font-family:sans-serif;background:#f3f4f6}
+.box{max-width:700px;margin:auto;background:white;padding:16px}
+input,select,button{width:100%;padding:8px;margin:4px 0}
+button{background:#2563eb;color:white;border:none}
+button.sub{background:#16a34a}
+button.del{background:#dc2626}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+th,td{border:1px solid #ccc;padding:4px;text-align:center}
+canvas{width:100%;height:220px;border:1px solid #ddd}
+</style>
+</head>
+
+<body>
+<div class="box">
+<h2>🀄 麻雀成績管理（完成版）</h2>
+
+<select id="players">
+<option value="4">4人麻雀</option>
+<option value="3">3人麻雀</option>
+</select>
+
+<input type="date" id="date">
+
+<h4>📌 着順回数</h4>
+<input id="r1" type="number" placeholder="トップ回数">
+<input id="r2" type="number" placeholder="2着回数">
+<input id="r3" type="number" placeholder="3着回数">
+<input id="r4" type="number" placeholder="4着回数（3麻は0）">
+
+<h4>💰 収支入力</h4>
+<input id="pointMoney" type="number" placeholder="点数収支（円）">
+<input id="chipMoney" type="number" placeholder="祝儀収支（円）">
+
+<button onclick="saveDay()">保存</button>
+
+<hr>
+
+<select id="graphMode" onchange="drawGraph()">
+<option value="day">日別</option>
+<option value="month">月別</option>
+<option value="year">年別</option>
+</select>
+
+<canvas id="graph" height="220"></canvas>
+
+<div id="stats"></div>
+
+<table>
+<thead>
+<tr><th>日付</th><th>対局</th><th>収支</th><th>編集</th><th>削除</th></tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("mahjong_final")||"[]");
+let editIndex = null;
+
+function saveDay(){
+  const d={
+    date:date.value,
+    p:+players.value,
+    r1:+r1.value||0,
+    r2:+r2.value||0,
+    r3:+r3.value||0,
+    r4:+r4.value||0,
+    point:+pointMoney.value||0,
+    chip:+chipMoney.value||0
+  };
+  d.games=d.r1+d.r2+d.r3+d.r4;
+  d.total=d.point+d.chip;
+
+  if(!d.date||!d.games) return alert("日付と回数必須");
+
+  editIndex===null ? data.push(d) : data[editIndex]=d;
+  editIndex=null;
+  save();
+}
+
+function editDay(i){
+  const d=data[i];
+  date.value=d.date; players.value=d.p;
+  r1.value=d.r1; r2.value=d.r2; r3.value=d.r3; r4.value=d.r4;
+  pointMoney.value=d.point; chipMoney.value=d.chip;
+  editIndex=i;
+}
+
+function delDay(i){
+  if(confirm("削除しますか？")){ data.splice(i,1); save(); }
+}
+
+function save(){
+  localStorage.setItem("mahjong_final",JSON.stringify(data));
+  render();
+}
+
+function render(){
+  list.innerHTML="";
+  let games=0,sum=0,top=0,last=0,rankSum=0;
+
+  data.forEach((d,i)=>{
+    list.innerHTML+=`
+    <tr>
+      <td>${d.date}</td>
+      <td>${d.games}</td>
+      <td>${d.total}</td>
+      <td><button class="sub" onclick="editDay(${i})">編集</button></td>
+      <td><button class="del" onclick="delDay(${i})">×</button></td>
+    </tr>`;
+    games+=d.games; sum+=d.total;
+    top+=d.r1; last+=d.p===4?d.r4:d.r3;
+    rankSum+=d.r1+2*d.r2+3*d.r3+(d.p===4?4*d.r4:0);
+  });
+
+  stats.innerHTML=games?`
+  総対局:${games}｜累計収支:${sum}<br>
+  平均着順:${(rankSum/games).toFixed(2)}｜
+  トップ率:${(top/games*100).toFixed(1)}%｜
+  ラス率:${(last/games*100).toFixed(1)}%
+  `:"";
+
+  drawGraph();
+}
+
+function drawGraph(){
+  const ctx=graph.getContext("2d");
+  ctx.clearRect(0,0,graph.width,graph.height);
+  let map={};
+
+  data.forEach(d=>{
+    let key=d.date;
+    if(graphMode.value==="month") key=d.date.slice(0,7);
+    if(graphMode.value==="year") key=d.date.slice(0,4);
+    map[key]=(map[key]||0)+d.total;
+  });
+
+  const entries=Object.entries(map);
+  let x=20,y=graph.height/2;
+  ctx.beginPath(); ctx.moveTo(x,y);
+
+  entries.forEach(e=>{
+    x+=40; y-=e[1]/200;
+    ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+}
+
+render();
+</script>
+</body>
+</html>
